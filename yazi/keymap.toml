@@ -2,4 +2,6 @@
 prepend_keymap = [
   { on = "<Enter>", run = "plugin rex-open", desc = "Enter directory / open in Helix" },
   { on = "o", run = "plugin rex-open", desc = "Open in linked Helix" },
+  { on = ["g", "v"], run = "plugin vcs-files", desc = "Show Git changes" },
+  { on = ["g", "j"], run = "plugin jump-to-char", desc = "Jump by first character" },
 ]

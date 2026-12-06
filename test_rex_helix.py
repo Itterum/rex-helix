@@ -2,6 +2,7 @@ import unittest
 import os
 from pathlib import Path
 import tempfile
+import subprocess
 import time
 import uuid
 from unittest.mock import patch
@@ -29,6 +30,54 @@ class BridgeTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("REX_HELIX_INTEGRATION"), "requires a running Rex server")
 class IntegrationTests(unittest.TestCase):
+    def test_git_plugins_and_opening_search_result_in_helix(self):
+        with tempfile.TemporaryDirectory(prefix="rex helix test ", dir=rex_helix.ROOT) as directory:
+            root = Path(directory)
+            def git(*args):
+                subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+            git("init", "-q")
+            for name in ("a-clean.txt", "b-mod.txt", "d-stage.txt"):
+                (root / name).write_text("ORIGINAL_CONTENT\n")
+            git("add", ".")
+            git("-c", "user.name=Rex Test", "-c", "user.email=rex-test@example.invalid", "commit", "-qm", "fixture")
+            (root / "b-mod.txt").write_text("MODIFIED_GIT_FILE\n")
+            (root / "c-new.txt").write_text("UNTRACKED_CONTENT\n")
+            (root / "d-stage.txt").write_text("STAGED_CONTENT\n")
+            git("add", "d-stage.txt")
+            owned = rex_helix.rex("new", "check-" + uuid.uuid4().hex[:8], "--json", as_json=True)["session_id"]
+            try:
+                pair = rex_helix.launch(root, owned)
+                def wait_for(block, check):
+                    end = time.monotonic() + 12
+                    while time.monotonic() < end:
+                        screen = rex_helix.rex("capture", "-b", block, "--trim")
+                        if check(screen):
+                            return screen
+                        time.sleep(0.1)
+                    self.fail(screen)
+                status = wait_for(pair["files"], lambda s: "b-mod.txt" in s and any("b-mod.txt" in line and " M" in line for line in s.splitlines()))
+                self.assertRegex(status, r"c-new\.txt[^\r\n]*\?")
+                self.assertRegex(status, r"d-stage\.txt[^\r\n]*S")
+                rex_helix.rex("send-key", "-b", pair["files"], "g", "j")
+                time.sleep(0.2)  # Let the plugin start its character prompt.
+                rex_helix.rex("send-key", "-b", pair["files"], "c")
+                wait_for(pair["files"], lambda s: "c-new.txt" in s.rstrip().splitlines()[-1])
+                rex_helix.rex("send-key", "-b", pair["files"], "g", "v")
+                changed = wait_for(pair["files"], lambda s: "Git changes" in s and "b-mod.txt" in s)
+                self.assertNotIn("a-clean.txt", changed)
+                self.assertIn("c-new.txt", changed)
+                self.assertIn("d-stage.txt", changed)
+                rex_helix.rex("send-key", "-b", pair["files"], "g", "j")
+                time.sleep(0.2)
+                rex_helix.rex("send-key", "-b", pair["files"], "b")
+                wait_for(pair["files"], lambda s: "b-mod.txt" in s.rstrip().splitlines()[-1])
+                rex_helix.rex("send-key", "-b", pair["files"], "enter")
+                wait_for(pair["editor"], lambda s: "MODIFIED_GIT_FILE" in s)
+                rex_helix.rex("send-key", "-b", pair["files"], "ctrl+s")
+                wait_for(pair["files"], lambda s: "a-clean.txt" in s and "Git changes" not in s)
+            finally:
+                rex_helix.rex("kill", owned)
+
     def test_yazi_opens_literal_paths_and_preserves_unsaved_buffers(self):
         session = None
         pair = None

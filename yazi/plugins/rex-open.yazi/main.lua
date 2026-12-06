@@ -5,7 +5,8 @@ local hovered = ya.sync(function()
     ya.emit("enter", {})
     return
   end
-  return tostring(file.url)
+  -- Search results (including vcs-files) have a virtual URL but a real path.
+  return tostring(file.url.path)
 end)
 
 return {
