@@ -46,7 +46,7 @@ class IntegrationTests(unittest.TestCase):
             git("add", "d-stage.txt")
             owned = rex_helix.rex("new", "check-" + uuid.uuid4().hex[:8], "--json", as_json=True)["session_id"]
             try:
-                pair = rex_helix.launch(root, owned)
+                pair = rex_helix.launch(root, owned, editor=True)
                 def wait_for(block, check):
                     end = time.monotonic() + 12
                     while time.monotonic() < end:
@@ -89,7 +89,7 @@ class IntegrationTests(unittest.TestCase):
             (folder / "b second.txt").write_text("SECOND_FILE_MARKER\n", encoding="utf-8")
             try:
                 session = rex_helix.rex("new", "check-" + uuid.uuid4().hex[:8], "--json", as_json=True)["session_id"]
-                pair = rex_helix.launch(root, session)
+                pair = rex_helix.launch(root, session, editor=True)
                 view = rex_helix.rex("session", "inspect", session, "--json", as_json=True)
                 window = next(w for w in view["windows"] if w["window_id"] == pair["window"])
                 split = window["layers"][0]["layout"]["split"]
@@ -121,7 +121,7 @@ class IntegrationTests(unittest.TestCase):
                 self.assertEqual((folder / "a it's %sh{oops} файл.txt").read_text(), "FIRST_FILE_MARKER\n")
                 other_session = rex_helix.rex("new", "check-" + uuid.uuid4().hex[:8], "--json", as_json=True)["session_id"]
                 try:
-                    other = rex_helix.launch(root, other_session)
+                    other = rex_helix.launch(root, other_session, editor=True)
                     wait_for(other["files"], "src")
                     rex_helix.rex("send-key", "-b", other["files"], "enter")
                     wait_for(other["files"], "oops")

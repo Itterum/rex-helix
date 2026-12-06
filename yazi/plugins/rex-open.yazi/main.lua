@@ -10,12 +10,13 @@ local hovered = ya.sync(function()
 end)
 
 return {
-  entry = function()
+  entry = function(_, job)
     local path = hovered()
     if not path then return end
     -- Pass arguments directly, without a shell interpreting file names.
+    local action = job.args[1] == "diff" and "--diff" or "--open"
     local output, err = Command(os.getenv("REX_HELIX_PYTHON"))
-      :arg({ os.getenv("REX_HELIX_SCRIPT"), "--open", path }):output()
+      :arg({ os.getenv("REX_HELIX_SCRIPT"), action, path }):output()
     if not output or not output.status.success then
       ya.notify({ title = "Helix", content = output and output.stderr or tostring(err),
         level = "error", timeout = 8 })

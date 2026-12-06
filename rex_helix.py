@@ -1,14 +1,18 @@
-"""An isolated Yazi sidebar for an existing Helix pane in Rex (Windows)."""
+"""Codex + Yazi in Rex, with an on-demand Helix editor and Git diff (Windows)."""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parent
+EDITOR_LABEL = "rex-helix:editor"
+DIFF_LABEL = "rex-helix:diff"
 
 
 def rex(*args, data=None, as_json=False):
@@ -44,11 +48,104 @@ def open_files(block, paths):
     rex("focus", block)
 
 
-def launch(directory, session=None):
+def codex_command():
+    program = shutil.which("codex")
+    if not program:
+        raise RuntimeError("codex is not on PATH")
+    if Path(program).suffix.lower() in {".cmd", ".bat"}:
+        # npm's .cmd shim cannot be started directly by CreateProcess.
+        script = Path(program).parent / "node_modules/@openai/codex/bin/codex.js"
+        node = shutil.which("node")
+        if node and script.is_file():
+            return [node, str(script)]
+        return ["pwsh.exe", "-NoProfile", "-Command", "& '" + program.replace("'", "''") + "'"]
+    return [program]
+
+
+def git_diff(path):
+    path = Path(path).resolve(strict=True)
+    if not path.is_file():
+        raise ValueError("Select a file to view its diff")
+    command = ["git", "--literal-pathspecs", "-c", "core.quotepath=false", "-C", str(path.parent)]
+    def run(*args):
+        return subprocess.run(command + list(args), capture_output=True, encoding="utf-8", errors="replace", timeout=20)
+    root = run("rev-parse", "--show-toplevel")
+    if root.returncode:
+        raise RuntimeError("This file is not in a Git repository: " + root.stderr.strip())
+    head = run("rev-parse", "--verify", "HEAD")
+    tracked = run("ls-files", "--error-unmatch", "--", str(path))
+    flags = ["--no-pager", "diff", "--no-ext-diff", "--no-textconv", "--color=always"]
+    if head.returncode == 0 and tracked.returncode == 0:
+        result = run(*flags, "HEAD", "--", str(path))
+    else:
+        result = run(*flags, "--no-index", "--", os.devnull, str(path))
+    if result.returncode not in (0, 1):
+        raise RuntimeError(result.stderr.strip())
+    relative = os.path.relpath(path, root.stdout.strip())
+    return f"Changes against HEAD (saved files): {relative}\n\n" + (result.stdout or "No changes relative to HEAD.\n")
+
+
+def workspace_window(anchor):
+    view = rex("session", "inspect", anchor, "--json", as_json=True)
+    for window in view["windows"]:
+        if any(b["block_id"] == anchor for layer in window["layers"] for b in layer["blocks"]):
+            return window
+    raise RuntimeError("The linked workspace pane is no longer available")
+
+
+def review_file(anchor, paths, mode="edit"):
+    window = workspace_window(anchor)
+    label = EDITOR_LABEL if mode == "edit" else DIFF_LABEL
+    block = next((b["block_id"] for layer in window["layers"] for b in layer["blocks"] if b.get("label") == label), None)
+    if mode == "edit" and not block:
+        process = rex("block", "call", "-b", anchor, "process", as_json=True)
+        if (process.get("child") or {}).get("name", "").lower() in {"hx", "hx.exe", "helix", "helix.exe"}:
+            block = anchor  # Support an already-open editor-first workspace.
+    if mode == "diff":
+        if len(paths) != 1:
+            raise ValueError("Select one file for diff")
+        content = git_diff(paths[0])  # Validate Git before creating any pane.
+        cache = Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir())) / "rex-helix/diffs"
+        cache.mkdir(parents=True, exist_ok=True)
+        snapshot = cache / (hashlib.sha256(anchor.encode()).hexdigest()[:24] + ".patch")
+        snapshot.write_text(content, encoding="utf-8")
+        program = shutil.which("less")
+        if not program:
+            raise RuntimeError("less is not on PATH (it is included with Git for Windows)")
+        command = [program, "-R", "-+F", "--", str(snapshot)]
+    else:
+        open_command(paths)  # Validate names even when opening a new editor.
+        program = shutil.which("hx")
+        if not program:
+            raise RuntimeError("hx is not on PATH")
+        command = [program, *paths]
+    if block:
+        if mode == "edit":
+            open_files(block, paths)
+        else:
+            process = rex("block", "call", "-b", block, "process", as_json=True)
+            if (process.get("child") or {}).get("name", "").lower() not in {"less", "less.exe"}:
+                raise RuntimeError("The diff pane is no longer running less; close it and try again")
+            rex("send-key", "-b", block, "ctrl+g", "shift+r", "g")
+    else:
+        process = rex("block", "call", "-b", anchor, "process", as_json=True)
+        cwd = (process.get("child") or {}).get("cwd") or str(Path(paths[0]).parent)
+        created = rex(
+            "split", "-b", anchor, "--split=below", "--ratio=45", "--label", label,
+            "--shell=none", "--focus=false", "-c", cwd, "--env", "LESSCHARSET=utf-8",
+            "--json", "--", *command, as_json=True,
+        )
+        block = created["block_ids"][0]
+    rex("zoom", block, "--on")
+    rex("focus", block)
+    return block
+
+
+def launch(directory, session=None, editor=False):
     directory = Path(directory).resolve(strict=True)
     if not directory.is_dir():
         raise ValueError("Choose a project directory")
-    for program in ("rex", "hx", "yazi"):
+    for program in ("rex", "yazi", *(('hx',) if editor else ())):
         if not shutil.which(program):
             raise RuntimeError(f"{program} is not on PATH")
     if not session:
@@ -58,23 +155,25 @@ def launch(directory, session=None):
         if len(sessions) != 1:
             raise RuntimeError("Pass --session NAME to choose a Rex session (see rex ls).")
         session = sessions[0]["session_id"]
-    editor = rex(
-        "window", "new", "-s", session, "Helix + Yazi", "-c", str(directory),
-        "--shell=none", "--json", "--", shutil.which("hx"), as_json=True,
+    command = [shutil.which("hx")] if editor else codex_command()
+    primary = rex(
+        "window", "new", "-s", session, "Helix + Yazi" if editor else "Codex + Yazi", "-c", str(directory),
+        "--shell=none", "--json", "--", *command, as_json=True,
     )
-    block = editor["block_ids"][0]
+    block = primary["block_ids"][0]
     try:
         sidebar = rex(
             "split", "-b", block, "--split=right", "--ratio=25", "-c", str(directory),
-            "--label", "Files", "--shell=none", "--json",
+            "--label", "Files", "--shell=none", "--focus=false", "--json",
             "--env", f"YAZI_CONFIG_HOME={ROOT / 'yazi'}",
             "--env", f"REX_HELIX_BLOCK={block}",
+            "--env", f"REX_HELIX_ANCHOR={block}",
             "--env", f"REX_HELIX_SCRIPT={Path(__file__).resolve()}",
             "--env", f"REX_HELIX_PYTHON={sys.executable}",
             "--", shutil.which("yazi"), str(directory), as_json=True,
         )
     except Exception:
-        print(f"Helix was created as {block}; could not create the sidebar.", file=sys.stderr)
+        print(f"The primary pane was created as {block}; could not create the sidebar.", file=sys.stderr)
         raise
     # Apply the size after the Windows client has created both panes as well.
     view = rex("session", "inspect", session, "--json", as_json=True)
@@ -82,23 +181,27 @@ def launch(directory, session=None):
         "session_id": view["session_id"], "direction": "horizontal",
         "before_block_id": block, "after_block_id": sidebar["block_ids"][0], "ratio": 0.75,
     }))
-    return {"editor": block, "files": sidebar["block_ids"][0], "window": editor["window_id"]}
+    rex("focus", block)
+    return {"editor" if editor else "agent": block, "files": sidebar["block_ids"][0], "window": primary["window_id"]}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", nargs="?", default=".")
     parser.add_argument("--session", help="Rex session name or ID")
-    parser.add_argument("--open", nargs="+", metavar="FILE", help=argparse.SUPPRESS)
+    parser.add_argument("--editor", action="store_true", help="start with Helix instead of Codex")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--open", nargs="+", metavar="FILE", help=argparse.SUPPRESS)
+    actions.add_argument("--diff", nargs="+", metavar="FILE", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        if args.open:
-            block = os.environ.get("REX_HELIX_BLOCK")
+        if args.open or args.diff:
+            block = os.environ.get("REX_HELIX_ANCHOR") or os.environ.get("REX_HELIX_BLOCK")
             if not block:
-                raise RuntimeError("No linked Helix pane. Launch Yazi through rex_helix.py.")
-            open_files(block, args.open)
+                raise RuntimeError("No linked workspace pane. Launch Yazi through rex_helix.py.")
+            review_file(block, args.open or args.diff, mode="diff" if args.diff else "edit")
         else:
-            print(json.dumps(launch(args.directory, args.session), indent=2))
+            print(json.dumps(launch(args.directory, args.session, editor=args.editor), indent=2))
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
         print(str(error), file=sys.stderr)
         return 1
