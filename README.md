@@ -195,3 +195,10 @@ Integration tests create and close only their own temporary Rex sessions. They
 exercise navigation, Git plugins, paths with spaces and Unicode, unsaved buffers,
 lazy tools, pane reuse, maximize and profile isolation. They use a local idle
 process in place of Codex and send no requests to an agent.
+
+## License
+
+[MIT](LICENSE) — Copyright (c) 2026 Itterum.
+
+Bundled third-party Yazi plugins retain their original copyright notices and
+MIT licenses. See [yazi/plugins](yazi/plugins/README.md).
