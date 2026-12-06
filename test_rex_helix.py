@@ -1,0 +1,90 @@
+import unittest
+import os
+from pathlib import Path
+import tempfile
+import time
+import uuid
+from unittest.mock import patch
+
+import rex_helix
+
+
+class BridgeTests(unittest.TestCase):
+    def test_windows_paths_are_literal_helix_arguments(self):
+        self.assertEqual(
+            rex_helix.open_command(["D:/test/a b.txt", "D:/тест/it's %sh{bad}.txt"]),
+            ':open -- "D:/test/a b.txt" "D:/тест/it\'s %%sh{bad}.txt"',
+        )
+
+    def test_control_characters_are_rejected(self):
+        with self.assertRaises(ValueError):
+            rex_helix.open_command(["D:/bad\nname"])
+
+    def test_closed_editor_gets_no_input(self):
+        with patch.object(rex_helix, "rex", return_value={"last_exit": {"exit_code": 0}}) as call:
+            with self.assertRaises(RuntimeError):
+                rex_helix.open_files("block:closed", ["D:/file.txt"])
+            self.assertEqual(call.call_count, 1)
+
+
+@unittest.skipUnless(os.environ.get("REX_HELIX_INTEGRATION"), "requires a running Rex server")
+class IntegrationTests(unittest.TestCase):
+    def test_yazi_opens_literal_paths_and_preserves_unsaved_buffers(self):
+        session = None
+        pair = None
+        with tempfile.TemporaryDirectory(prefix="rex helix test ", dir=rex_helix.ROOT) as directory:
+            root = Path(directory)
+            folder = root / "src"
+            folder.mkdir()
+            (folder / "a it's %sh{oops} файл.txt").write_text("FIRST_FILE_MARKER\n", encoding="utf-8")
+            (folder / "b second.txt").write_text("SECOND_FILE_MARKER\n", encoding="utf-8")
+            try:
+                session = rex_helix.rex("new", "check-" + uuid.uuid4().hex[:8], "--json", as_json=True)["session_id"]
+                pair = rex_helix.launch(root, session)
+                view = rex_helix.rex("session", "inspect", session, "--json", as_json=True)
+                window = next(w for w in view["windows"] if w["window_id"] == pair["window"])
+                split = window["layers"][0]["layout"]["split"]
+                self.assertEqual(split["before"]["block_id"], pair["editor"])
+                self.assertEqual(split["after"]["block_id"], pair["files"])
+                self.assertAlmostEqual(split["ratio"], 0.75)
+
+                def wait_for(block, text):
+                    end = time.monotonic() + 10
+                    while time.monotonic() < end:
+                        screen = rex_helix.rex("capture", "-b", block, "--trim")
+                        if text in screen:
+                            return screen
+                        time.sleep(0.1)
+                    self.fail(f"Missing {text!r}: {screen}")
+
+                wait_for(pair["files"], "src")
+                rex_helix.rex("send-key", "-b", pair["files"], "enter")
+                wait_for(pair["files"], "oops")
+                rex_helix.rex("send-key", "-b", pair["files"], "enter")
+                wait_for(pair["editor"], "FIRST_FILE_MARKER")
+                rex_helix.rex("send-key", "-b", pair["editor"], "i")
+                rex_helix.rex("send", "-b", pair["editor"], data="UNSAVED_EDIT_")
+                rex_helix.rex("send-key", "-b", pair["editor"], "esc")
+                rex_helix.rex("send-key", "-b", pair["files"], "j", "enter")
+                wait_for(pair["editor"], "SECOND_FILE_MARKER")
+                rex_helix.open_files(pair["editor"], [str(folder / "a it's %sh{oops} файл.txt")])
+                wait_for(pair["editor"], "UNSAVED_EDIT_FIRST_FILE_MARKER")
+                self.assertEqual((folder / "a it's %sh{oops} файл.txt").read_text(), "FIRST_FILE_MARKER\n")
+                other_session = rex_helix.rex("new", "check-" + uuid.uuid4().hex[:8], "--json", as_json=True)["session_id"]
+                try:
+                    other = rex_helix.launch(root, other_session)
+                    wait_for(other["files"], "src")
+                    rex_helix.rex("send-key", "-b", other["files"], "enter")
+                    wait_for(other["files"], "oops")
+                    rex_helix.rex("send-key", "-b", other["files"], "j", "enter")
+                    wait_for(other["editor"], "SECOND_FILE_MARKER")
+                    self.assertIn("UNSAVED_EDIT_FIRST_FILE_MARKER", rex_helix.rex("capture", "-b", pair["editor"], "--trim"))
+                finally:
+                    rex_helix.rex("kill", other_session)
+            finally:
+                if session:
+                    rex_helix.rex("kill", session)
+
+
+if __name__ == "__main__":
+    unittest.main()

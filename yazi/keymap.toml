@@ -1,0 +1,5 @@
+[mgr]
+prepend_keymap = [
+  { on = "<Enter>", run = "plugin rex-open", desc = "Enter directory / open in Helix" },
+  { on = "o", run = "plugin rex-open", desc = "Open in linked Helix" },
+]

@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+
+# Local recovery data and working notes must never be uploaded.
+/recovery/
+/docs/superpowers/
+/rex helix test */
+/.integration-state.json
+/.workspace.json

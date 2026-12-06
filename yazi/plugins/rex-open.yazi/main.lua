@@ -1,0 +1,23 @@
+local hovered = ya.sync(function()
+  local file = cx.active.current.hovered
+  if not file then return end
+  if file.cha.is_dir then
+    ya.emit("enter", {})
+    return
+  end
+  return tostring(file.url)
+end)
+
+return {
+  entry = function()
+    local path = hovered()
+    if not path then return end
+    -- Pass arguments directly, without a shell interpreting file names.
+    local output, err = Command(os.getenv("REX_HELIX_PYTHON"))
+      :arg({ os.getenv("REX_HELIX_SCRIPT"), "--open", path }):output()
+    if not output or not output.status.success then
+      ya.notify({ title = "Helix", content = output and output.stderr or tostring(err),
+        level = "error", timeout = 8 })
+    end
+  end,
+}
