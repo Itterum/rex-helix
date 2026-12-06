@@ -9,6 +9,13 @@ when you need them, automatically maximized in the same tab.
 A small Python/Lua integration using existing tools. This is an experimental,
 Windows-focused project; feedback and bug reports are welcome.
 
+## Demo
+
+![Codex and Yazi workspace, opening a file in Helix, reviewing a Git diff, and maximizing panes](docs/demo/rex-helix-demo.gif)
+
+28-second demo with English captions and no audio, recorded on a sample project.
+[Watch or download the MP4](docs/demo/rex-helix-demo.mp4).
+
 ## Requirements
 
 - Python 3.10+ and `python` on PATH. No additional Python packages are required.
