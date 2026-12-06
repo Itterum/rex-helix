@@ -171,6 +171,13 @@ def launch(directory, session=None, editor=False, profile=None):
         if len(sessions) != 1:
             raise RuntimeError("Pass --session NAME to choose a Rex session (see rex ls).")
         session = sessions[0]["session_id"]
+    if not editor and profile is None:
+        selected = rex("session", "inspect", session, "--json", as_json=True)
+        session = selected["session_id"]
+        name = selected.get("label")
+        if name in CODEX_HOMES and (Path.home() / CODEX_HOMES[name]).is_dir():
+            profile = name
+            home = codex_home(profile)
     command = [shutil.which("hx")] if editor else codex_command()
     title = "Helix + Yazi" if editor else "Codex + Yazi" + (f" [{profile}]" if profile else "")
     environment = [] if home is None else ["--env", f"CODEX_HOME={home}"]
