@@ -1,18 +1,34 @@
 # rex-helix
 
-Codex слева, Yazi справа — рабочее окружение для работы с агентом в Rex на Windows. Helix и Git diff открываются по необходимости и сразу разворачиваются на всю вкладку.
+**English** | [Русский](README.ru.md)
 
-Установка на другом ПК:
+An agent-first workspace for [Rex](https://www.superlogical.com/rex) on Windows.
+Start with Codex on the left and Yazi on the right. Open Helix or a Git diff only
+when you need them, automatically maximized in the same tab.
+
+A small Python/Lua integration using existing tools. This is an experimental,
+Windows-focused project; feedback and bug reports are welcome.
+
+## Requirements
+
+- Python 3.10+ and `python` on PATH. No additional Python packages are required.
+- Rex, Codex CLI, Yazi and Git, with `rex`, `codex`, `yazi` and `git` on PATH.
+- Helix (`hx`) for editing files.
+- `less` for diff viewing, included with Git for Windows; make sure it is on PATH.
+- PowerShell 7 (`pwsh.exe`) for the optional terminal shortcut.
+
+The bundled Yazi plugins are pinned to a revision tested with Yazi 26.9.1.
+Open Rex and create or select a session before launching a workspace.
+
+## Quick start
 
 ```powershell
-gh repo clone Itterum/rex-helix
+git clone https://github.com/Itterum/rex-helix.git
 cd rex-helix
 python .\rex_helix.py D:\Projects\my-project
 ```
 
-Установи Python 3.10+ и добавь команды `python`, `rex`, `codex`, `yazi`, `git` в PATH. Для редактирования нужен `hx`, для просмотра diff — `less` (входит в Git for Windows). Перед запуском открой Rex и создай сессию. Каталог этой связки можно разместить где угодно; редактируемый проект хранится отдельно.
-
-Короткая команда из любой папки:
+To enable the short command from any directory:
 
 ```powershell
 .\install-command.ps1
@@ -20,86 +36,154 @@ rex-helix .
 rex-helix D:\Projects\my-project
 ```
 
-Установщик добавляет папку этой связки в пользовательский PATH (права администратора не нужны). В том терминале, где выполнен установщик, команда доступна сразу. Уже открытые терминалы/Rex нужно перезапустить. Саму папку связки сохраняй на диске; после переноса в другое место запусти установщик оттуда заново. Без аргумента `rex-helix` открывает текущую папку. Справка: `rex-helix --help`.
+The installer adds this checkout to your user PATH; administrator access is not
+required. The command works immediately in the terminal running the installer.
+Restart other open terminals/Rex to pick up the updated PATH. Keep the checkout
+on disk; run the installer again if you move it. The project you work on lives
+separately from this checkout.
 
-Запуск напрямую через Python:
+With no directory argument, the current directory is used. Run `rex-helix --help`
+for options. Each launch creates a new tab with Codex (75%) and Yazi (25%), with
+focus in Codex. It sends no prompt automatically and uses your existing Codex
+settings and permissions. Helix, diff and extra terminals are not started yet.
+
+For the editor-first layout:
 
 ```powershell
-python .\rex_helix.py D:\Projects\my-project
+rex-helix . --editor
 ```
 
-Открывает новую вкладку Rex: Codex слева (75%), Yazi справа (25%). Фокус сразу в Codex. Helix, diff и обычный терминал при старте не создаются. Настройки и разрешения Codex берутся из его обычной конфигурации; запрос агенту автоматически не отправляется. Дополнительных Python-пакетов нет.
+Inside a Rex terminal, the launcher uses that terminal's session. If you run it
+outside Rex and multiple sessions exist, choose one explicitly:
 
-Выбор рабочей или личной конфигурации Codex:
+```powershell
+rex ls
+rex-helix D:\Projects\my-project --session NAME
+```
+
+## Work and personal Codex configurations
 
 ```powershell
 rex-helix . --profile work
 rex-helix D:\Projects\my-project --profile personal
 ```
 
-Сокращение: `rex-helix . -p work`. `work` использует `%USERPROFILE%\.codex`, `personal` — `%USERPROFILE%\.codex-personal`. Папка явно выбранной конфигурации должна существовать. В названии вкладки отображается `[work]` или `[personal]`.
+`-p` is a shorthand for `--profile`. These options select a **CODEX_HOME directory**,
+not a named configuration profile passed to Codex's own `--profile` option:
 
-Без флага профиль выбирается по точному имени сессии Rex: `work` → `%USERPROFILE%\.codex`, `personal` → `%USERPROFILE%\.codex-personal`, если соответствующая папка существует. Поэтому внутри этих сессий достаточно `rex-helix .`. Это также работает при выборе сессии снаружи: `rex-helix . --session work`.
-
-Явный `--profile` всегда имеет приоритет над именем сессии. Для другого имени или отсутствующей папки автоматического профиля используется `CODEX_HOME` из вызывающего терминала; если он не задан — `%USERPROFILE%\.codex`. Выбранный путь явно передаётся процессу Codex, даже если сервер Rex был запущен с другой конфигурацией. Рабочие и личные вкладки можно открывать одновременно. Переменные родительского терминала, настройки и авторизация не переписываются.
-
-Это выбор каталога `CODEX_HOME`, а не параметра `--profile` самого Codex. Выбор относится к агенту этой вкладки; для отдельного запуска Codex в дополнительном терминале можно использовать `codex-work` / `codex-personal`, если эти команды настроены на ПК. С режимом `--editor` флаг `--profile` не используется.
-
-Прежний запуск с редактором вместо агента:
-
-```powershell
-rex-helix . --editor
-```
-
-Если сессий несколько и команда запущена вне терминала Rex, укажи сессию:
-
-```powershell
-rex ls
-python .\rex_helix.py D:\Projects\my-project --session NAME
-```
-
-Внутри Rex по умолчанию используется сессия вызывающего терминала.
-
-- В Yazi: `j`/`k` или стрелки — выбрать файл; Enter — войти в папку или открыть файл в Helix с maximize; `h` — папка выше.
-- В Yazi: `a` — создать файл; введи имя с завершающим `/`, чтобы создать папку. `r` — переименовать, `y`/`x` и `p` — скопировать/переместить и вставить.
-- В Yazi: `g`, затем `x` — открыть Git diff выбранного файла с maximize.
-- `Ctrl+Shift+Enter` в Rex — снять maximize и вернуть общую раскладку. После этого можно выбрать следующий файл в Yazi или вернуться к Codex.
-- В Helix: `Space`, затем `b` — выбрать открытый буфер; `:w` — сохранить; `:qa` — выйти.
-- В diff: `j`/`k`, PageUp/PageDown — прокрутка; `g`/`G` — начало/конец; `q` — закрыть diff.
-- В каждой вкладке переиспользуются одна панель Helix и одна панель diff. Несохранённые буферы Helix сохраняются при переключении файлов. Если закрыть инструмент, следующий запрос создаст его заново.
-- При maximize остальные процессы продолжают работать. Каждая команда запуска создаёт отдельную вкладку; вкладки и сессии независимы. Если закрыть основную панель Codex, её связка с Yazi больше недоступна — запусти новое окружение.
-
-Глобальные конфигурации Helix и Yazi не меняются. Для правой панели используется отдельный каталог `yazi/` с привязкой к ID основной панели через переменные окружения. Enter и `o` открывают выбранный файл; массовое открытие выделенных файлов пока не добавлено.
-
-Diff сравнивает сохранённый на диске файл с HEAD, включая staged и unstaged изменения. Новый файл показывается целиком как добавление. Это все текущие изменения, а не только работа последнего запуска агента. Несохранённый буфер Helix в Git diff не входит. Повторное `g`, `x` обновляет снимок; постоянного автообновления нет. Для чистого файла отображается сообщение `No changes`. Вне Git-репозитория показывается ошибка. Снимки diff хранятся в `%LocalAppData%\rex-helix\diffs`.
-
-Включённые плагины Yazi:
-
-| Плагин | Использование |
+| Workspace profile | Codex home |
 | --- | --- |
-| `git` | Цветные отметки справа: `M` — изменён, `S` — изменения в индексе, `A` — новый в индексе, `?` — не отслеживается, `D` — удалён |
-| `vcs-files` | `g`, затем `v` — список изменённых и новых файлов; `Ctrl+S` в Yazi — выйти из списка и вернуть обычную папку |
-| `jump-to-char` | `g`, затем `j`, затем первая буква имени — перейти к файлу; повтор с той же буквой — следующий подходящий |
+| `work` | `%USERPROFILE%\.codex` |
+| `personal` | `%USERPROFILE%\.codex-personal` |
 
-Клавиши нажимаются последовательно. Обычная фильтрация на `f` сохранена. Enter из списка Git-изменений также открывает файл в связанном Helix. Для Git-функций нужен `git` в PATH и репозиторий хотя бы с одним коммитом (`vcs-files` сравнивает с HEAD).
+An explicitly selected directory must already exist. The tab title includes
+`[work]` or `[personal]` when a profile is selected explicitly or automatically.
 
-Плагины уже включены в репозиторий и закреплены на версии, проверенной с Yazi 26.9.1: скачивать их отдельно не нужно. Источник и лицензии — в `yazi/plugins/`. После обновления конфигурации открой новую пару через `rex-helix .`; уже работающий Yazi не перечитывает эти настройки автоматически.
+Without a flag, a Rex session named exactly `work` or `personal` automatically
+selects the matching profile if its directory exists. Inside either session,
+just run `rex-helix .`. This also works with `rex-helix . --session work`.
 
-Связка рассчитана на локальные Windows-процессы. Ввод команды открытия возвращает Helix в normal mode и закрывает незавершённые диалоги. Автодополнение Helix при вводе абсолютного пути может замедлять открытие файлов через каталоги с тысячами записей (это наблюдалось в Windows Temp).
+An explicit `--profile` takes priority. If the session name does not match, or
+the matching directory does not exist, the launcher uses the calling terminal's
+`CODEX_HOME`, falling back to `%USERPROFILE%\.codex` when it is unset.
 
-Дополнительный терминал:
+The selected home is explicitly passed to the Codex process, even if the Rex
+server started with a different environment. Work and personal workspaces can
+run simultaneously. The launcher does not rewrite your parent environment,
+configuration or authentication files.
 
-`Ctrl+Shift+J` открывает PowerShell под выбранной панелью (30% её высоты), в рабочем каталоге её процесса. Фокус переходит в новый терминал. Можно запускать агента, тесты и другие команды. Сочетание действует во всём Rex; штатные команды разделения панелей сохраняются.
+Profile selection applies to the agent launched in this tab. Separately launching
+Codex in an extra terminal uses that terminal's configuration; use `codex-work` or
+`codex-personal` if you have configured those commands separately. These wrappers
+are not installed by this repository. `--profile` cannot be combined with `--editor`.
 
-Для подключения хоткея на другом ПК скопируй `rex/terminal.lua` в `%AppData%\rex\rex_helix.lua` и добавь одну строку в `%AppData%\rex\init.lua` (создай файлы/каталог, если их нет):
+## Everyday use
+
+| Where | Keys | Action |
+| --- | --- | --- |
+| Yazi | `j` / `k`, arrows | Select a file |
+| Yazi | Enter or `o` | Enter a directory, or open a file in Helix and maximize it |
+| Yazi | `h` | Parent directory |
+| Yazi | `a` | Create a file; end the name with `/` to create a directory |
+| Yazi | `r` | Rename |
+| Yazi | `y` / `x`, then `p` | Copy / cut, then paste |
+| Yazi | `g`, then `x` | Open the selected file's Git diff and maximize it |
+| Rex | Ctrl+Shift+Enter | Toggle maximize and restore the full layout |
+| Rex | Ctrl+Shift+J | Open PowerShell below the selected pane; requires the setup below |
+| Helix | Space, then `b` | Choose an open buffer |
+| Helix | `:w` / `:qa` | Save / quit |
+| Diff | `j` / `k`, PageUp / PageDown | Scroll |
+| Diff | `g` / `G`, `q` | Start / end of file, close diff |
+
+Each tab reuses one Helix pane and one diff pane. Switching files preserves
+unsaved Helix buffers. Closing a tool lets the next request recreate it.
+Maximizing a pane leaves the other processes running. Restore the layout to
+choose another file in Yazi or return to Codex.
+
+Tabs and sessions keep independent tool panes. Closing the primary Codex pane
+removes the anchor used by its Yazi sidebar; start a new workspace in that case.
+
+## Git status and diff
+
+Bundled Yazi plugins:
+
+| Plugin | Use |
+| --- | --- |
+| `git` | Colored status signs: `M` modified, `S` staged, `A` added to the index, `?` untracked, `D` deleted |
+| `vcs-files` | `g`, then `v`: show changed and new files. Ctrl+S in Yazi returns to the normal directory |
+| `jump-to-char` | `g`, then `j`, then a filename's first character: jump to it; repeat for the next match |
+
+Sequence keys are pressed one after another. The ordinary filter on `f` is
+preserved. Files from the Git changes list also open in the linked Helix pane.
+The changes-list plugin requires a repository with at least one commit.
+Plugins are bundled, so no separate download is needed. Their upstream revision
+and licenses are recorded in [yazi/plugins](yazi/plugins/README.md).
+
+Diff compares the **saved file on disk against HEAD**, including staged and
+unstaged changes. Untracked files are shown entirely as additions. This includes
+changes made before the current agent session; it does not isolate an agent's
+last task. Unsaved Helix buffers are not included.
+
+Requesting the diff again with `g`, `x` refreshes the snapshot. It does not update
+continuously. Clean files display `No changes`; files outside Git produce an
+error. Snapshots are stored under `%LocalAppData%\rex-helix\diffs`.
+
+## Optional terminal shortcut
+
+Ctrl+Shift+J opens PowerShell below the selected pane, using 30% of its height
+and the working directory of its process. Focus moves to the new terminal.
+This shortcut applies throughout Rex and preserves its existing split commands.
+
+To install it on another PC:
+
+1. Copy [rex/terminal.lua](rex/terminal.lua) to `%AppData%\rex\rex_helix.lua`.
+2. Add this line to `%AppData%\rex\init.lua`, creating the directory/file if needed:
 
 ```lua
 require("rex_helix")
 ```
 
-Затем выполни `rex config check` и `rex config reload`. Если используется `REX_CONFIG`, положи модуль рядом с указанным конфигурационным файлом. Нужен PowerShell 7 (`pwsh.exe`) в PATH. Перед подключением на другом ПК проверь, что `Ctrl+Shift+J` не занят его настройками или системными утилитами.
+3. Run `rex config check`, then `rex config reload`.
 
-Проверки:
+If you use `REX_CONFIG`, put the module beside that configuration file instead.
+PowerShell 7 must be on PATH. Check that Ctrl+Shift+J is free in your own Rex
+settings and system utilities before enabling it.
+
+## Current limitations
+
+- Local Windows processes only; remote Rex sessions and other operating systems
+  have not been implemented or tested.
+- Helix keeps its existing configuration. Yazi uses the bundled configuration
+  directory without modifying your global Yazi files.
+- Enter and `o` operate on the hovered file; opening multiple selected files is
+  not implemented.
+- Opening a file in an existing Helix pane returns it to normal mode and closes
+  unfinished dialogs. Absolute-path completion through very large directories
+  can be slow on Windows.
+- Already running Yazi panes do not automatically reload these configuration
+  files. Open a new workspace after an update.
+
+## Tests
 
 ```powershell
 python -m unittest -v
@@ -107,4 +191,7 @@ $env:REX_HELIX_INTEGRATION = '1'
 python -X utf8 -m unittest -v
 ```
 
-Интеграционная проверка создаёт и закрывает только свои временные сессии Rex. Она проверяет Yazi, Git-плагины, сложные имена файлов, сохранение несохранённых буферов, ленивый запуск и переиспользование инструментов, maximize и независимость окружений. Вместо Codex в тесте запускается локальный процесс ожидания: запросы агенту не отправляются.
+Integration tests create and close only their own temporary Rex sessions. They
+exercise navigation, Git plugins, paths with spaces and Unicode, unsaved buffers,
+lazy tools, pane reuse, maximize and profile isolation. They use a local idle
+process in place of Codex and send no requests to an agent.
