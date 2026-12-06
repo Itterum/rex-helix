@@ -13,6 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 EDITOR_LABEL = "rex-helix:editor"
 DIFF_LABEL = "rex-helix:diff"
+CODEX_HOMES = {"work": ".codex", "personal": ".codex-personal"}
 
 
 def rex(*args, data=None, as_json=False):
@@ -141,10 +142,25 @@ def review_file(anchor, paths, mode="edit"):
     return block
 
 
-def launch(directory, session=None, editor=False):
+def codex_home(profile=None):
+    if profile is not None:
+        if profile not in CODEX_HOMES:
+            raise ValueError(f"Unknown Codex profile: {profile}")
+        home = Path.home() / CODEX_HOMES[profile]
+        if not home.is_dir():
+            raise ValueError(f"Codex home does not exist: {home}. Set up this configuration first.")
+    else:
+        home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+    return home.resolve()
+
+
+def launch(directory, session=None, editor=False, profile=None):
     directory = Path(directory).resolve(strict=True)
     if not directory.is_dir():
         raise ValueError("Choose a project directory")
+    if editor and profile:
+        raise ValueError("--profile selects Codex configuration and cannot be used with --editor")
+    home = None if editor else codex_home(profile)
     for program in ("rex", "yazi", *(('hx',) if editor else ())):
         if not shutil.which(program):
             raise RuntimeError(f"{program} is not on PATH")
@@ -156,9 +172,11 @@ def launch(directory, session=None, editor=False):
             raise RuntimeError("Pass --session NAME to choose a Rex session (see rex ls).")
         session = sessions[0]["session_id"]
     command = [shutil.which("hx")] if editor else codex_command()
+    title = "Helix + Yazi" if editor else "Codex + Yazi" + (f" [{profile}]" if profile else "")
+    environment = [] if home is None else ["--env", f"CODEX_HOME={home}"]
     primary = rex(
-        "window", "new", "-s", session, "Helix + Yazi" if editor else "Codex + Yazi", "-c", str(directory),
-        "--shell=none", "--json", "--", *command, as_json=True,
+        "window", "new", "-s", session, title, "-c", str(directory),
+        "--shell=none", "--json", *environment, "--", *command, as_json=True,
     )
     block = primary["block_ids"][0]
     try:
@@ -190,6 +208,7 @@ def main():
     parser.add_argument("directory", nargs="?", default=".")
     parser.add_argument("--session", help="Rex session name or ID")
     parser.add_argument("--editor", action="store_true", help="start with Helix instead of Codex")
+    parser.add_argument("--profile", "-p", choices=CODEX_HOMES, help="Codex home: work=~/.codex, personal=~/.codex-personal")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--open", nargs="+", metavar="FILE", help=argparse.SUPPRESS)
     actions.add_argument("--diff", nargs="+", metavar="FILE", help=argparse.SUPPRESS)
@@ -201,7 +220,7 @@ def main():
                 raise RuntimeError("No linked workspace pane. Launch Yazi through rex_helix.py.")
             review_file(block, args.open or args.diff, mode="diff" if args.diff else "edit")
         else:
-            print(json.dumps(launch(args.directory, args.session, editor=args.editor), indent=2))
+            print(json.dumps(launch(args.directory, args.session, editor=args.editor, profile=args.profile), indent=2))
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
         print(str(error), file=sys.stderr)
         return 1
