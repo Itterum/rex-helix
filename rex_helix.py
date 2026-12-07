@@ -1,4 +1,5 @@
-"""Codex + Yazi in Rex, with an on-demand Helix editor and Git diff (Windows)."""
+#!/usr/bin/env python3
+"""Codex + Yazi in Rex, with an on-demand Helix editor and Git diff (Windows/Linux)."""
 
 import argparse
 import hashlib
@@ -28,7 +29,7 @@ def rex(*args, data=None, as_json=False):
 
 
 def open_command(paths):
-    # Windows forbids double quotes and controls in file names. Double percent
+    # Reject names that cannot be passed in a quoted Helix command. Double percent
     # prevents Helix from interpreting a file name as an editor/shell expansion.
     if not paths or any('"' in p or any(ord(c) < 32 for c in p) for p in paths):
         raise ValueError("Invalid file name")
@@ -106,7 +107,10 @@ def review_file(anchor, paths, mode="edit"):
         if len(paths) != 1:
             raise ValueError("Select one file for diff")
         content = git_diff(paths[0])  # Validate Git before creating any pane.
-        cache = Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir())) / "rex-helix/diffs"
+        cache_base = (os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) if os.name == "nt" else (
+            os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+        )
+        cache = Path(cache_base) / "rex-helix/diffs"
         cache.mkdir(parents=True, exist_ok=True)
         snapshot = cache / (hashlib.sha256(anchor.encode()).hexdigest()[:24] + ".patch")
         snapshot.write_text(content, encoding="utf-8")
@@ -134,6 +138,7 @@ def review_file(anchor, paths, mode="edit"):
         created = rex(
             "split", "-b", anchor, "--split=below", "--ratio=45", "--label", label,
             "--shell=none", "--focus=false", "-c", cwd, "--env", "LESSCHARSET=utf-8",
+            "--env", f"PATH={os.environ.get('PATH', '')}",
             "--json", "--", *command, as_json=True,
         )
         block = created["block_ids"][0]
@@ -183,13 +188,15 @@ def launch(directory, session=None, editor=False, profile=None):
     environment = [] if home is None else ["--env", f"CODEX_HOME={home}"]
     primary = rex(
         "window", "new", "-s", session, title, "-c", str(directory),
-        "--shell=none", "--json", *environment, "--", *command, as_json=True,
+        "--shell=none", "--json", "--env", f"PATH={os.environ.get('PATH', '')}",
+        *environment, "--", *command, as_json=True,
     )
     block = primary["block_ids"][0]
     try:
         sidebar = rex(
             "split", "-b", block, "--split=right", "--ratio=25", "-c", str(directory),
             "--label", "Files", "--shell=none", "--focus=false", "--json",
+            "--env", f"PATH={os.environ.get('PATH', '')}",
             "--env", f"YAZI_CONFIG_HOME={ROOT / 'yazi'}",
             "--env", f"REX_HELIX_BLOCK={block}",
             "--env", f"REX_HELIX_ANCHOR={block}",

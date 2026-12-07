@@ -87,6 +87,20 @@ class WorkspaceTests(unittest.TestCase):
                 view = app.rex("session", "inspect", owned, "--json", as_json=True)
                 self.assertEqual(view["windows"][0]["tiled_zoomed_block_id"], opened)
                 self.assertEqual(view["windows"][0]["focused_block_id"], opened)
+                terminal = app.rex(
+                    "do", "-s", owned, "-b", opened, str(app.ROOT / "rex/terminal.lua"),
+                    "--action", "rex_helix_terminal_below", "--json", as_json=True,
+                )["block_ids"][0]
+                expected_shell = "pwsh" if os.name == "nt" else "bash"
+                end = time.monotonic() + 10
+                while time.monotonic() < end:
+                    process = app.rex("block", "call", "-b", terminal, "process", as_json=True)
+                    child = process.get("child") or {}
+                    if child.get("name", "").lower().removesuffix(".exe") == expected_shell:
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(child.get("name", "").lower().removesuffix(".exe"), expected_shell)
+                self.assertEqual(Path(child["cwd"]).resolve(), root.resolve())
             finally:
                 app.rex("kill", owned)
 

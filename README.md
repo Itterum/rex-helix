@@ -2,12 +2,12 @@
 
 **English** | [Русский](README.ru.md)
 
-An agent-first workspace for [Rex](https://www.superlogical.com/rex) on Windows.
+An agent-first workspace for [Rex](https://www.superlogical.com/rex) on Windows and Linux, including WSL2.
 Start with Codex on the left and Yazi on the right. Open Helix or a Git diff only
 when you need them, automatically maximized in the same tab.
 
-A small Python/Lua integration using existing tools. This is an experimental,
-Windows-focused project; feedback and bug reports are welcome.
+A small Python/Lua integration using existing tools. This is an early version;
+feedback and bug reports are welcome.
 
 ## Demo
 
@@ -18,11 +18,11 @@ Windows-focused project; feedback and bug reports are welcome.
 
 ## Requirements
 
-- Python 3.10+ and `python` on PATH. No additional Python packages are required.
+- Python 3.10+ (`python` on Windows, `python3` on Linux). No additional Python packages are required.
 - Rex, Codex CLI, Yazi and Git, with `rex`, `codex`, `yazi` and `git` on PATH.
 - Helix (`hx`) for editing files.
 - `less` for diff viewing, included with Git for Windows; make sure it is on PATH.
-- PowerShell 7 (`pwsh.exe`) for the optional terminal shortcut.
+- PowerShell 7 (`pwsh.exe`) on Windows or Bash on Linux for the optional terminal shortcut.
 
 The bundled Yazi plugins are pinned to a revision tested with Yazi 26.9.1.
 Open Rex and create or select a session before launching a workspace.
@@ -67,6 +67,45 @@ outside Rex and multiple sessions exist, choose one explicitly:
 rex ls
 rex-helix D:\Projects\my-project --session NAME
 ```
+
+## Linux and WSL2
+
+Use one repository with a checkout in each environment. Install native Linux
+versions of Rex, Codex CLI, Yazi, Helix, Git and less inside WSL; Windows tools
+inherited through WSL's PATH do not replace these dependencies.
+
+```bash
+mkdir -p ~/dev
+git clone https://github.com/Itterum/rex-helix.git ~/dev/rex-helix
+cd ~/dev/rex-helix
+sh install-command.sh
+export PATH="$HOME/.local/bin:$PATH" # also add to your shell profile if needed
+rex-helix ~/dev/my-project
+```
+
+The installer creates a symlink in `~/.local/bin`; keep the checkout on disk.
+You can also run `python3 ~/dev/rex-helix/rex_helix.py ~/dev/my-project`.
+
+For a separate WSL workspace in the Windows Rex app:
+
+1. Set up the [Linux Rex server](https://www.superlogical.com/rex/docs/linux/installation)
+   inside your WSL distribution. With systemd, run `rex server install` as your
+   normal Linux user; enable lingering if the installer requests it.
+2. Configure SSH access from Windows to that distribution, for example on a
+   dedicated localhost port, and verify `ssh YOUR_WSL_SSH_ALIAS rex version`.
+3. In Windows Rex, add a remote host using `ssh://YOUR_WSL_SSH_ALIAS`, or
+   `rex hosts add "WSL" ssh://YOUR_WSL_SSH_ALIAS` in Windows.
+4. Open a session under that host, then run `cd ~/dev/my-project` and `rex-helix .`.
+
+The WSL distribution must be running. After restarting Windows, start it with
+`wsl -d YOUR_DISTRIBUTION -- true` if needed, then connect to its host in Rex.
+`wsl --shutdown` stops the Linux server and its running processes.
+
+The Linux workspace uses Linux paths, processes and configuration. Windows
+workspaces keep using Windows tools. Codex login and `~/.codex` / `~/.codex-personal`
+belong to each environment separately; the launcher never copies credentials.
+Keep Linux projects under the Linux home for performance. Update each checkout
+with `git pull`; there is one codebase and no automatic synchronization.
 
 ## Work and personal Codex configurations
 
@@ -116,7 +155,7 @@ are not installed by this repository. `--profile` cannot be combined with `--edi
 | Yazi | `y` / `x`, then `p` | Copy / cut, then paste |
 | Yazi | `g`, then `x` | Open the selected file's Git diff and maximize it |
 | Rex | Ctrl+Shift+Enter | Toggle maximize and restore the full layout |
-| Rex | Ctrl+Shift+J | Open PowerShell below the selected pane; requires the setup below |
+| Rex | Ctrl+Shift+J | Open the native shell below the selected pane; requires the setup below |
 | Rex | Ctrl+Shift+L | Open Lazygit in the selected pane's directory and maximize it; requires the setup below |
 | Helix | Space, then `b` | Choose an open buffer |
 | Helix | `:w` / `:qa` | Save / quit |
@@ -154,11 +193,12 @@ last task. Unsaved Helix buffers are not included.
 
 Requesting the diff again with `g`, `x` refreshes the snapshot. It does not update
 continuously. Clean files display `No changes`; files outside Git produce an
-error. Snapshots are stored under `%LocalAppData%\rex-helix\diffs`.
+error. Snapshots are stored under `%LocalAppData%\rex-helix\diffs` on Windows
+or `${XDG_CACHE_HOME:-~/.cache}/rex-helix/diffs` on Linux.
 
 ## Optional terminal and Lazygit shortcuts
 
-Ctrl+Shift+J opens PowerShell below the selected pane, using 30% of its height
+Ctrl+Shift+J opens PowerShell on Windows or a login Bash on Linux below the selected pane, using 30% of its height
 and the working directory of its process. Focus moves to the new terminal.
 This shortcut applies throughout Rex and preserves its existing split commands.
 
@@ -177,8 +217,13 @@ require("rex_helix")
 
 3. Run `rex config check`, then `rex config reload`.
 
+On Linux use `~/.config/rex/` (or `$XDG_CONFIG_HOME/rex/`) instead of `%AppData%\rex\`.
+Install the same module and `require` line on each Rex server where you use the shortcuts.
+Commands are chosen from the selected process's directory style, so a Windows
+client controlling a Linux session starts Linux tools.
+
 If you use `REX_CONFIG`, put the module beside that configuration file instead.
-PowerShell 7 must be on PATH. Check that Ctrl+Shift+J and Ctrl+Shift+L are free in your own Rex
+The platform's shell and Lazygit must be on PATH. Check that Ctrl+Shift+J and Ctrl+Shift+L are free in your own Rex
 settings and system utilities before enabling it.
 
 ## Optional Python support in Helix
@@ -193,6 +238,7 @@ uv tool install ruff
 
 Merge [helix/languages.toml](helix/languages.toml) into
 `%AppData%\helix\languages.toml`, preserving your other language settings.
+On Linux use `~/.config/helix/languages.toml` (or `$XDG_CONFIG_HOME/helix/languages.toml`).
 If Python entries already exist, update them instead of duplicating them.
 Ensure `pyright-langserver` and `ruff` are on PATH, then reopen Helix.
 Verify with `hx --health python`. Python files are formatted by Ruff on save;
@@ -200,8 +246,9 @@ the launcher does not install or change these optional editor settings.
 
 ## Current limitations
 
-- Local Windows processes only; remote Rex sessions and other operating systems
-  have not been implemented or tested.
+- Tested on Windows and Fedora Linux in WSL2, including a Windows Rex client
+  connected to the Linux server over SSH. Run the launcher on the host that owns
+  the project and tools. macOS and other Linux distributions are not tested.
 - Helix keeps its existing configuration. Yazi uses the bundled configuration
   directory without modifying your global Yazi files.
 - Enter and `o` operate on the hovered file; opening multiple selected files is
@@ -211,6 +258,8 @@ the launcher does not install or change these optional editor settings.
   can be slow on Windows.
 - Already running Yazi panes do not automatically reload these configuration
   files. Open a new workspace after an update.
+- File names containing double quotes or control characters are rejected by the
+  Helix bridge, including on Linux.
 
 ## Tests
 
@@ -219,6 +268,8 @@ python -m unittest -v
 $env:REX_HELIX_INTEGRATION = '1'
 python -X utf8 -m unittest -v
 ```
+
+On Linux: `REX_HELIX_INTEGRATION=1 python3 -m unittest -v`.
 
 Integration tests create and close only their own temporary Rex sessions. They
 exercise navigation, Git plugins, paths with spaces and Unicode, unsaved buffers,
