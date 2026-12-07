@@ -1,9 +1,5 @@
 -- A dedicated terminal shortcut; native Split Pane can repeat hx or yazi.
-rex.action{
-  name = "rex_helix_terminal_below",
-  title = "Rex Helix: Terminal Below",
-  category = "Rex Helix",
-  run = function(ctx)
+local function open_below(ctx, command, ratio)
     if not ctx.block_id then error("Select a terminal pane first") end
     local process, err = rex.block.call("com.superlogical.terminal", "process", {})
     if not process then error(err) end
@@ -13,20 +9,39 @@ rex.action{
       anchor_id = ctx.block_id,
       direction = "vertical",
       side = "after",
-      ratio = 0.7,
+      ratio = ratio,
       focus = true,
       layout = rex.layout.block{
         flavor = "com.superlogical.terminal.shell",
         options = {
           shell = "none",
-          command = { "pwsh.exe" },
+          command = command,
           cwd = foreground.cwd or child.cwd,
         },
       },
     }
     if not result then error(split_err) end
     return result
+end
+
+rex.action{
+  name = "rex_helix_terminal_below",
+  title = "Rex Helix: Terminal Below",
+  category = "Rex Helix",
+  run = function(ctx) return open_below(ctx, { "pwsh.exe" }, 0.7) end,
+}
+
+rex.action{
+  name = "rex_helix_lazygit",
+  title = "Rex Helix: Lazygit",
+  category = "Rex Helix",
+  run = function(ctx)
+    local result = open_below(ctx, { "lazygit.exe" }, 0.5)
+    local zoomed, err = rex.session.zoom_block{ block_id = result.block_ids[1], zoom = true }
+    if not zoomed then error(err) end
+    return result
   end,
 }
 
 rex.bind("ctrl+shift+j", "rex_helix_terminal_below")
+rex.bind("ctrl+shift+l", "rex_helix_lazygit")

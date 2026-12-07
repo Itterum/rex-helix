@@ -117,6 +117,7 @@ are not installed by this repository. `--profile` cannot be combined with `--edi
 | Yazi | `g`, then `x` | Open the selected file's Git diff and maximize it |
 | Rex | Ctrl+Shift+Enter | Toggle maximize and restore the full layout |
 | Rex | Ctrl+Shift+J | Open PowerShell below the selected pane; requires the setup below |
+| Rex | Ctrl+Shift+L | Open Lazygit in the selected pane's directory and maximize it; requires the setup below |
 | Helix | Space, then `b` | Choose an open buffer |
 | Helix | `:w` / `:qa` | Save / quit |
 | Diff | `j` / `k`, PageUp / PageDown | Scroll |
@@ -155,11 +156,15 @@ Requesting the diff again with `g`, `x` refreshes the snapshot. It does not upda
 continuously. Clean files display `No changes`; files outside Git produce an
 error. Snapshots are stored under `%LocalAppData%\rex-helix\diffs`.
 
-## Optional terminal shortcut
+## Optional terminal and Lazygit shortcuts
 
 Ctrl+Shift+J opens PowerShell below the selected pane, using 30% of its height
 and the working directory of its process. Focus moves to the new terminal.
 This shortcut applies throughout Rex and preserves its existing split commands.
+
+Ctrl+Shift+L opens a new Lazygit pane in the selected pane's working directory
+and maximizes it. Use Ctrl+Shift+Enter to restore the layout, or `q` to quit
+Lazygit. Lazygit must be on PATH (`winget install JesseDuffield.lazygit`).
 
 To install it on another PC:
 
@@ -173,8 +178,25 @@ require("rex_helix")
 3. Run `rex config check`, then `rex config reload`.
 
 If you use `REX_CONFIG`, put the module beside that configuration file instead.
-PowerShell 7 must be on PATH. Check that Ctrl+Shift+J is free in your own Rex
+PowerShell 7 must be on PATH. Check that Ctrl+Shift+J and Ctrl+Shift+L are free in your own Rex
 settings and system utilities before enabling it.
+
+## Optional Python support in Helix
+
+For completion, navigation and type checking with Pyright, and linting and
+formatting with Ruff, install the tools (requires Node.js/npm and uv):
+
+```powershell
+npm install -g pyright
+uv tool install ruff
+```
+
+Merge [helix/languages.toml](helix/languages.toml) into
+`%AppData%\helix\languages.toml`, preserving your other language settings.
+If Python entries already exist, update them instead of duplicating them.
+Ensure `pyright-langserver` and `ruff` are on PATH, then reopen Helix.
+Verify with `hx --health python`. Python files are formatted by Ruff on save;
+the launcher does not install or change these optional editor settings.
 
 ## Current limitations
 

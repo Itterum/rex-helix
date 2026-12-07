@@ -58,6 +58,38 @@ class DiffTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("REX_HELIX_INTEGRATION"), "requires a running Rex server")
 class WorkspaceTests(unittest.TestCase):
+    def test_lazygit_uses_selected_directory_and_maximizes(self):
+        with tempfile.TemporaryDirectory(prefix="rex helix test ", dir=app.ROOT) as folder:
+            root = Path(folder)
+            fixture(root)
+            created = app.rex(
+                "new", "lazygit-check-" + uuid.uuid4().hex[:8], "-c", str(root),
+                "--shell=none", "--json", "--", sys.executable, "-c",
+                "import time; time.sleep(600)", as_json=True,
+            )
+            owned = created["session_id"]
+            try:
+                view = app.rex("session", "inspect", owned, "--json", as_json=True)
+                anchor = view["windows"][0]["focused_block_id"]
+                opened = app.rex(
+                    "do", "-s", owned, "-b", anchor, str(app.ROOT / "rex/terminal.lua"),
+                    "--action", "rex_helix_lazygit", "--json", as_json=True,
+                )["block_ids"][0]
+                end = time.monotonic() + 10
+                while time.monotonic() < end:
+                    process = app.rex("block", "call", "-b", opened, "process", as_json=True)
+                    child = process.get("child") or {}
+                    if child.get("cwd") and child.get("name", "").lower() in ("lazygit", "lazygit.exe"):
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(Path(child["cwd"]).resolve(), root.resolve())
+                self.assertIn(child["name"].lower(), ("lazygit", "lazygit.exe"))
+                view = app.rex("session", "inspect", owned, "--json", as_json=True)
+                self.assertEqual(view["windows"][0]["tiled_zoomed_block_id"], opened)
+                self.assertEqual(view["windows"][0]["focused_block_id"], opened)
+            finally:
+                app.rex("kill", owned)
+
     def test_agent_start_lazy_tools_zoom_reuse_and_unsaved_buffer(self):
         with tempfile.TemporaryDirectory(prefix="rex helix test ", dir=app.ROOT) as folder:
             root = Path(folder)
