@@ -2,13 +2,15 @@
 
 **English** | [Русский](README.ru.md)
 
-An agent-first workspace for [Rex](https://www.superlogical.com/rex) or
-[Zellij](https://zellij.dev/) on Windows and Linux, including WSL2.
+An agent-first workspace for [Rex](https://www.superlogical.com/rex) on Windows and Linux, including WSL2.
 Start with Codex on the left and Yazi on the right. Open Helix or a Git diff only
 when you need them, automatically maximized in the same tab.
 
 A small Python/Lua integration using existing tools. This is an early version;
 feedback and bug reports are welcome.
+
+This project integrates with Rex only. For Zellij, use the independent
+[zellij-helix](https://github.com/Itterum/zellij-helix) project (`zellij-helix .`).
 
 ## Demo
 
@@ -20,14 +22,13 @@ feedback and bug reports are welcome.
 ## Requirements
 
 - Python 3.10+ (`python` on Windows, `python3` on Linux). No additional Python packages are required.
-- Either Rex (`rex`) or Zellij 0.46.1+ (`zellij`) on PATH.
-- Codex CLI, Yazi and Git, with `codex`, `yazi` and `git` on PATH.
+- Rex, Codex CLI, Yazi and Git, with `rex`, `codex`, `yazi` and `git` on PATH.
 - Helix (`hx`) for editing files.
 - `less` for diff viewing, included with Git for Windows; make sure it is on PATH.
 - PowerShell 7 (`pwsh.exe`) on Windows or Bash on Linux for the optional terminal shortcut.
 
 The bundled Yazi plugins are pinned to a revision tested with Yazi 26.9.1.
-For the Rex backend, open Rex and create or select a session before launching a workspace.
+Open Rex and create or select a session before launching a workspace.
 
 ## Quick start
 
@@ -74,53 +75,10 @@ rex ls
 rex-helix D:\Projects\my-project --session NAME
 ```
 
-## Zellij: use your own terminal
-
-The Zellij backend works independently of Rex and its server. Install Zellij
-alongside the other tools in the environment where your project lives, then run:
-
-```sh
-rex-helix . --backend zellij
-rex-helix . --backend zellij --editor
-rex-helix . --backend zellij --session work
-```
-
-Outside Zellij this starts or attaches to a session, creating a workspace tab.
-The default session name is the project directory's name. Inside Zellij,
-`rex-helix .` automatically uses Zellij and creates a tab in the current session;
-use `--backend rex` to explicitly choose Rex. `--session` selects a Zellij session
-by name, and `--profile` has the same explicit priority and work/personal mapping
-as the Rex backend. A session targeted from inside another Zellij session must
-already exist.
-
-Codex + Yazi, editor-first mode, file opening in the existing Helix pane,
-unsaved buffers, on-demand fullscreen editor/diff panes and tool reuse work in
-the Zellij backend. Each workspace has its own tab. The launcher forwards no
-prompt to Codex and adds no permission bypass flags.
-
-Zellij uses its own keybindings. With its default configuration:
-
-| Action | Keys / command |
-| --- | --- |
-| Maximize / restore pane | Ctrl+P, then `f` |
-| Open an additional terminal pane | Ctrl+P, then `n` |
-| Move focus | Ctrl+P, then an arrow; Enter returns to normal mode |
-| Lock / unlock Zellij keybindings | Ctrl+G |
-| Open Lazygit from a project terminal | `zellij run --floating --close-on-exit -- lazygit` |
-
-The Yazi keys remain Enter / `o` for Helix and `g`, then `x` for diff. The Rex Lua
-shortcut installation below is specific to Rex. Your global Zellij config is
-used as-is; custom bindings may differ from this table.
-
-Verified with Zellij 0.46.1 in Fedora WSL using a real terminal: both layouts,
-file reuse, unsaved buffers, diff refresh, profiles and isolation between tabs.
-A native Windows smoke check also verifies Yazi opening a file in the existing
-Helix pane. The full Zellij integration test currently runs on Linux.
-
 ## Linux and WSL2
 
 Use one repository with a checkout in each environment. Install native Linux
-versions of your chosen pane manager, Codex CLI, Yazi, Helix, Git and less inside WSL; Windows tools
+versions of Rex, Codex CLI, Yazi, Helix, Git and less inside WSL; Windows tools
 inherited through WSL's PATH do not replace these dependencies.
 
 ```bash
@@ -135,9 +93,7 @@ rex-helix ~/dev/my-project
 The installer creates a symlink in `~/.local/bin`; keep the checkout on disk.
 You can also run `python3 ~/dev/rex-helix/rex_helix.py ~/dev/my-project`.
 
-For Zellij, run `rex-helix . --backend zellij` in your WSL terminal. The Rex
-server and SSH setup below are only needed for a remote workspace in the
-Windows Rex app:
+For a separate WSL workspace in the Windows Rex app:
 
 1. Set up the [Linux Rex server](https://www.superlogical.com/rex/docs/linux/installation)
    inside your WSL distribution. With systemd, run `rex server install` as your
@@ -321,11 +277,6 @@ python -X utf8 -m unittest -v
 ```
 
 On Linux: `REX_HELIX_INTEGRATION=1 python3 -m unittest -v`.
-
-For the real Zellij terminal integration check on Linux:
-`ZELLIJ_HELIX_INTEGRATION=1 python3 -m unittest test_zellij_integration -v`.
-It creates and deletes only its own uniquely named Zellij session and uses an
-idle local process instead of making Codex model requests.
 
 Integration tests create and close only their own temporary Rex sessions. They
 exercise navigation, Git plugins, paths with spaces and Unicode, unsaved buffers,
