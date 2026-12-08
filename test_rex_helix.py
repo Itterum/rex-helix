@@ -11,6 +11,15 @@ import rex_helix
 
 
 class BridgeTests(unittest.TestCase):
+    def test_editor_first_open_reuses_anchor_without_maximizing(self):
+        with patch.object(rex_helix, "workspace_window", return_value={"layers": [{"blocks": []}]}), \
+             patch.object(rex_helix, "rex", return_value={"child": {"name": "hx"}}) as call, \
+             patch.object(rex_helix.shutil, "which", return_value="hx"), \
+             patch.object(rex_helix, "open_files") as open_files:
+            self.assertEqual(rex_helix.review_file("block:editor", ["file.txt"]), "block:editor")
+            open_files.assert_called_once_with("block:editor", ["file.txt"])
+            self.assertFalse(any(args[0] in ("zoom", "split") for args, _ in call.call_args_list))
+
     def test_windows_paths_are_literal_helix_arguments(self):
         self.assertEqual(
             rex_helix.open_command(["D:/test/a b.txt", "D:/тест/it's %sh{bad}.txt"]),
@@ -55,6 +64,7 @@ class IntegrationTests(unittest.TestCase):
                             return screen
                         time.sleep(0.1)
                     self.fail(screen)
+                wait_for(pair["editor"], lambda s: "NORMAL" in s)
                 status = wait_for(pair["files"], lambda s: "b-mod.txt" in s and any("b-mod.txt" in line and " M" in line for line in s.splitlines()))
                 self.assertRegex(status, r"c-new\.txt[^\r\n]*\?")
                 self.assertRegex(status, r"d-stage\.txt[^\r\n]*S")
@@ -106,22 +116,31 @@ class IntegrationTests(unittest.TestCase):
                         time.sleep(0.1)
                     self.fail(f"Missing {text!r}: {screen}")
 
+                wait_for(pair["editor"], "NORMAL")
                 wait_for(pair["files"], "src")
                 rex_helix.rex("send-key", "-b", pair["files"], "enter")
                 wait_for(pair["files"], "oops")
                 rex_helix.rex("send-key", "-b", pair["files"], "enter")
                 wait_for(pair["editor"], "FIRST_FILE_MARKER")
+                view = rex_helix.rex("session", "inspect", session, "--json", as_json=True)
+                window = next(w for w in view["windows"] if w["window_id"] == pair["window"])
+                self.assertIsNone(window.get("tiled_zoomed_block_id"))
                 rex_helix.rex("send-key", "-b", pair["editor"], "i")
                 rex_helix.rex("send", "-b", pair["editor"], data="UNSAVED_EDIT_")
                 rex_helix.rex("send-key", "-b", pair["editor"], "esc")
                 rex_helix.rex("send-key", "-b", pair["files"], "j", "enter")
                 wait_for(pair["editor"], "SECOND_FILE_MARKER")
+                view = rex_helix.rex("session", "inspect", session, "--json", as_json=True)
+                window = next(w for w in view["windows"] if w["window_id"] == pair["window"])
+                self.assertIsNone(window.get("tiled_zoomed_block_id"))
+                self.assertEqual(sum(len(layer["blocks"]) for layer in window["layers"]), 2)
                 rex_helix.open_files(pair["editor"], [str(folder / "a it's %sh{oops} файл.txt")])
                 wait_for(pair["editor"], "UNSAVED_EDIT_FIRST_FILE_MARKER")
                 self.assertEqual((folder / "a it's %sh{oops} файл.txt").read_text(), "FIRST_FILE_MARKER\n")
                 other_session = rex_helix.rex("new", "check-" + uuid.uuid4().hex[:8], "--json", as_json=True)["session_id"]
                 try:
                     other = rex_helix.launch(root, other_session, editor=True)
+                    wait_for(other["editor"], "NORMAL")
                     wait_for(other["files"], "src")
                     rex_helix.rex("send-key", "-b", other["files"], "enter")
                     wait_for(other["files"], "oops")

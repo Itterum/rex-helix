@@ -142,7 +142,8 @@ def review_file(anchor, paths, mode="edit"):
             "--json", "--", *command, as_json=True,
         )
         block = created["block_ids"][0]
-    rex("zoom", block, "--on")
+    if block != anchor:
+        rex("zoom", block, "--on")
     rex("focus", block)
     return block
 

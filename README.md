@@ -60,6 +60,10 @@ For the editor-first layout:
 rex-helix . --editor
 ```
 
+In this mode, files selected in Yazi open in the existing Helix pane without
+automatically maximizing it, keeping both panes visible. Git diff still opens
+maximized; Ctrl+Shift+Enter restores the layout.
+
 Inside a Rex terminal, the launcher uses that terminal's session. If you run it
 outside Rex and multiple sessions exist, choose one explicitly:
 
@@ -148,7 +152,7 @@ are not installed by this repository. `--profile` cannot be combined with `--edi
 | Where | Keys | Action |
 | --- | --- | --- |
 | Yazi | `j` / `k`, arrows | Select a file |
-| Yazi | Enter or `o` | Enter a directory, or open a file in Helix and maximize it |
+| Yazi | Enter or `o` | Enter a directory, or open a file in Helix; `--editor` keeps the split layout |
 | Yazi | `h` | Parent directory |
 | Yazi | `a` | Create a file; end the name with `/` to create a directory |
 | Yazi | `r` | Rename |
