@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Codex + Yazi in Rex, with an on-demand Helix editor and Git diff (Windows/Linux)."""
+"""Codex + Yazi in Rex or Zellij, with an on-demand Helix editor and Git diff."""
 
 import argparse
 import hashlib
@@ -95,6 +95,23 @@ def workspace_window(anchor):
     raise RuntimeError("The linked workspace pane is no longer available")
 
 
+def diff_command(key, paths):
+    if len(paths) != 1:
+        raise ValueError("Select one file for diff")
+    content = git_diff(paths[0])
+    cache_base = (os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) if os.name == "nt" else (
+        os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    )
+    cache = Path(cache_base) / "rex-helix/diffs"
+    cache.mkdir(parents=True, exist_ok=True)
+    snapshot = cache / (hashlib.sha256(key.encode()).hexdigest()[:24] + ".patch")
+    snapshot.write_text(content, encoding="utf-8")
+    program = shutil.which("less")
+    if not program:
+        raise RuntimeError("less is not on PATH (it is included with Git for Windows)")
+    return [program, "-R", "-+F", "--", str(snapshot)]
+
+
 def review_file(anchor, paths, mode="edit"):
     window = workspace_window(anchor)
     label = EDITOR_LABEL if mode == "edit" else DIFF_LABEL
@@ -104,20 +121,7 @@ def review_file(anchor, paths, mode="edit"):
         if (process.get("child") or {}).get("name", "").lower() in {"hx", "hx.exe", "helix", "helix.exe"}:
             block = anchor  # Support an already-open editor-first workspace.
     if mode == "diff":
-        if len(paths) != 1:
-            raise ValueError("Select one file for diff")
-        content = git_diff(paths[0])  # Validate Git before creating any pane.
-        cache_base = (os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) if os.name == "nt" else (
-            os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-        )
-        cache = Path(cache_base) / "rex-helix/diffs"
-        cache.mkdir(parents=True, exist_ok=True)
-        snapshot = cache / (hashlib.sha256(anchor.encode()).hexdigest()[:24] + ".patch")
-        snapshot.write_text(content, encoding="utf-8")
-        program = shutil.which("less")
-        if not program:
-            raise RuntimeError("less is not on PATH (it is included with Git for Windows)")
-        command = [program, "-R", "-+F", "--", str(snapshot)]
+        command = diff_command(anchor, paths)  # Validate Git before creating any pane.
     else:
         open_command(paths)  # Validate names even when opening a new editor.
         program = shutil.which("hx")
@@ -201,6 +205,7 @@ def launch(directory, session=None, editor=False, profile=None):
             "--env", f"YAZI_CONFIG_HOME={ROOT / 'yazi'}",
             "--env", f"REX_HELIX_BLOCK={block}",
             "--env", f"REX_HELIX_ANCHOR={block}",
+            "--env", "REX_HELIX_BACKEND=rex",
             "--env", f"REX_HELIX_SCRIPT={Path(__file__).resolve()}",
             "--env", f"REX_HELIX_PYTHON={sys.executable}",
             "--", shutil.which("yazi"), str(directory), as_json=True,
@@ -221,7 +226,10 @@ def launch(directory, session=None, editor=False, profile=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", nargs="?", default=".")
-    parser.add_argument("--session", help="Rex session name or ID")
+    parser.add_argument("--session", help="target session: Rex name/ID or Zellij name")
+    parser.add_argument("--backend", choices=("rex", "zellij"), default=(
+        os.environ.get("REX_HELIX_BACKEND") or ("zellij" if os.environ.get("ZELLIJ") else "rex")
+    ), help="pane manager (auto-detected inside Zellij, otherwise Rex)")
     parser.add_argument("--editor", action="store_true", help="start with Helix instead of Codex")
     parser.add_argument("--profile", "-p", choices=CODEX_HOMES, help="Codex home: work=~/.codex, personal=~/.codex-personal")
     actions = parser.add_mutually_exclusive_group()
@@ -229,13 +237,17 @@ def main():
     actions.add_argument("--diff", nargs="+", metavar="FILE", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
+        if args.backend == "zellij":
+            import zellij_backend as backend
+        else:
+            backend = sys.modules[__name__]
         if args.open or args.diff:
             block = os.environ.get("REX_HELIX_ANCHOR") or os.environ.get("REX_HELIX_BLOCK")
             if not block:
                 raise RuntimeError("No linked workspace pane. Launch Yazi through rex_helix.py.")
-            review_file(block, args.open or args.diff, mode="diff" if args.diff else "edit")
+            backend.review_file(block, args.open or args.diff, mode="diff" if args.diff else "edit")
         else:
-            print(json.dumps(launch(args.directory, args.session, editor=args.editor, profile=args.profile), indent=2))
+            print(json.dumps(backend.launch(args.directory, args.session, editor=args.editor, profile=args.profile), indent=2))
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
         print(str(error), file=sys.stderr)
         return 1
